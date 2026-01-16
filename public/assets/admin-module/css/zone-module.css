@@ -1,0 +1,19 @@
+.coordinates{
+    display: none;
+}
+.search_area{
+    height: 3em;
+    width:fit-content;
+}
+.map_canvas{
+    height: 310px;
+    width: 100%;
+}
+.map_area{
+    border-radius: 5px;
+    height: 310px;
+    position: relative;
+}
+.map-warper{
+    min-height: 310px;
+}
