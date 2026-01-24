@@ -139,6 +139,43 @@ $logo = getBusinessSettingsImageFullPath(key: 'business_logo', settingType: 'bus
 <script src="{{asset('public/assets/provider-module')}}/js/toastr.js"></script>
 {!! Toastr::message() !!}
 
+@if(session()->has('show_registration_modal') && session('show_registration_modal'))
+    <!-- Registration Success Modal -->
+    <div class="modal fade" id="registrationSuccessModal" tabindex="-1" aria-labelledby="registrationSuccessModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="registrationSuccessModalLabel">{{ translate('Registration Successful') }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-center py-5">
+                    <p class="fs-5 text-primary">{{ session('registration_modal_message') }}</p>
+                </div>
+                <div class="modal-footer justify-content-center">
+                    <button type="button" class="btn btn-primary px-4" id="registrationModalOk">{{ translate('Okay') }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        (function () {
+            document.addEventListener('DOMContentLoaded', function () {
+                var modalEl = document.getElementById('registrationSuccessModal');
+                if (!modalEl) return;
+                var bsModal = new bootstrap.Modal(modalEl, {
+                    backdrop: 'static',
+                    keyboard: false
+                });
+                bsModal.show();
+
+                document.getElementById('registrationModalOk').addEventListener('click', function () {
+                    bsModal.hide();
+                });
+            });
+        })();
+    </script>
+@endif
+
 @php($recaptcha = business_config('recaptcha', 'third_party'))
 @if(isset($recaptcha) && $recaptcha->is_active)
     <script src="https://www.google.com/recaptcha/api.js?render={{$recaptcha->live_values['site_key']}}"></script>

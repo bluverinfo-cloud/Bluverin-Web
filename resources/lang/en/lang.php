@@ -4937,4 +4937,11 @@ _Message' => 'Customer notification for provider bid offer
   'Show Zones' => 'Show Zones',
   'Zone automatically detected' => 'Zone automatically detected',
   'No zone found for this location. Please select manually.' => 'No zone found for this location. Please select manually.',
+  'Your_services_have_been_suspended_contact_support' => 'Your services have been suspended. Please contact the support team to regain access.',
+  'Your account has been deactivated! Please contact with admin' => 'Your account has been deactivated! Please contact with admin',
+  'Your account has been temporarily suspended by Admin. Please contact our support team to learn more about the reason for this suspension and the steps to reinstate your account. We apologize for any inconvenience this may cause.' => 'Your account has been temporarily suspended by Admin. Please contact our support team to learn more about the reason for this suspension and the steps to reinstate your account. We apologize for any inconvenience this may cause.',
+  'Registration Successful' => 'Registration Successful',
+  'Please draw a zone before submitting' => 'Please draw a zone before submitting',
+  'Cannot save: Zone overlaps with existing zone. Adjust boundaries.' => 'Cannot save: Zone overlaps with existing zone. Adjust boundaries.',
+  'Schedule' => 'Schedule',
 );

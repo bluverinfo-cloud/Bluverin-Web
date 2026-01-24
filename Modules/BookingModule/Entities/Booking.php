@@ -23,6 +23,7 @@ use Modules\UserManagement\Entities\Serviceman;
 use Modules\UserManagement\Entities\User;
 use Modules\UserManagement\Entities\UserAddress;
 use Modules\ZoneManagement\Entities\Zone;
+use App\Services\BookingStateService;
 
 class Booking extends Model
 {
@@ -195,6 +196,18 @@ class Booking extends Model
         $path = 'booking/evidence/';
 
         return getIdentityImageFullPath(identityImages: $evidenceImages, path: $path, defaultPath: $defaultImagePath);
+    }
+
+    /**
+     * Update booking status using BookingStateService to ensure valid transitions.
+     *
+     * @param mixed $newStatus
+     * @return bool
+     * @throws \Exception
+     */
+    public function updateStatus($newStatus): bool
+    {
+        return BookingStateService::transitionTo($this, $newStatus);
     }
 
     public static function boot()

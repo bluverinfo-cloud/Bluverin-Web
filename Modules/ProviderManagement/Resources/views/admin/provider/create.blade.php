@@ -454,11 +454,11 @@
 
         // Function to detect which zone contains the given coordinates
         function detectAndSelectZone(lat, lng) {
-            console.log('detectAndSelectZone called with lat:', lat, 'lng:', lng);
-            console.log('Zones data available:', allZonesData.length);
+
+
             
             if (!google.maps.geometry || !google.maps.geometry.poly) {
-                console.error('Geometry library not loaded');
+
                 toastr.error('Geometry library not loaded. Please refresh the page.');
                 return;
             }
@@ -468,7 +468,7 @@
             let foundZoneName = '';
 
             if (allZonesData.length === 0) {
-                console.warn('No zones data loaded yet');
+
                 toastr.warning('Loading zones data... Please try again after a moment.', {
                     closeButton: true,
                     progressBar: true,
@@ -480,7 +480,7 @@
             // Check each zone to see if the point is inside
             for (let i = 0; i < allZonesData.length; i++) {
                 const zone = allZonesData[i];
-                console.log('Checking zone:', zone.name, 'ID:', zone.id, 'with', zone.coordinates?.length || 0, 'coordinates');
+
                 
                 if (zone.coordinates && zone.coordinates.length > 0) {
                     try {
@@ -488,20 +488,16 @@
                             paths: zone.coordinates
                         });
 
-                        // Debug: Log first and last coordinate
-                        console.log('Zone coords sample - First:', zone.coordinates[0], 'Last:', zone.coordinates[zone.coordinates.length-1]);
-                        
                         const isContained = google.maps.geometry.poly.containsLocation(point, polygon);
-                        console.log('Point (' + lat + ',' + lng + ') in zone ' + zone.name + ':', isContained);
 
                         if (isContained) {
-                            console.log('✓ Point found in zone:', zone.name);
+
                             foundZoneId = zone.id;
                             foundZoneName = zone.name;
                             break;
                         }
                     } catch (e) {
-                        console.error('Error checking zone:', zone.name, e);
+
                     }
                 }
             }
@@ -518,7 +514,7 @@
                     timeOut: 3000
                 });
             } else if (zoneSelect) {
-                console.warn('No zone found for location. Zones checked:', allZonesData.length);
+
                 toastr.warning('No zone found for this location. Please select manually.', {
                     closeButton: true,
                     progressBar: true,
@@ -529,54 +525,101 @@
 
         // Function to load all zones data - Returns a Promise
         function loadZonesData() {
-            console.log('Loading zones data...');
+
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             
-            return fetch('{{ route('admin.zone.get-active-zones', ['id' => 0]) }}', {
-                method: 'PUT',
+            // Use public API endpoint with pagination parameters to get all zones
+            // Max limit is 200 per API validation
+            const params = new URLSearchParams({
+                'limit': 200,
+                'offset': 1
+            });
+            
+            return fetch('/api/v1/zones?' + params.toString(), {
+                method: 'GET',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-TOKEN': csrfToken
-                },
-                body: JSON.stringify({})
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
             })
             .then(response => {
                 if (!response.ok) throw new Error('Failed to fetch zones: ' + response.status);
                 return response.json();
             })
             .then(data => {
-                console.log('Zones data received:', data);
+                // Handle API response format: {response_code, message, content: {...}}
+                let zones = [];
+                
                 if (Array.isArray(data)) {
-                    allZonesData = data.map(zone => {
-                        const coords = zone.coordinates?.map(coord => {
-                            const parsed = {
-                                lat: parseFloat(coord.lat),
-                                lng: parseFloat(coord.lng)
-                            };
-                            if (isNaN(parsed.lat) || isNaN(parsed.lng)) {
-                                console.warn('Invalid coordinate for zone', zone.name, ':', coord);
+                    zones = data;
+                } else if (data.content) {
+                    // Response from Laravel API wrapper
+                    if (Array.isArray(data.content)) {
+                        zones = data.content;
+                    } else if (data.content.data) {
+                        // Paginated response
+                        zones = Array.isArray(data.content.data) ? data.content.data : [];
+                    }
+                } else if (data.data) {
+                    zones = Array.isArray(data.data) ? data.data : [];
+                }
+                
+                if (Array.isArray(zones) && zones.length > 0) {
+                    allZonesData = zones.map(zone => {
+                        // Parse coordinates - they might be a JSON string or already an array
+                        // GeoJSON format: {type: 'Polygon', coordinates: [[[lng, lat], [lng, lat], ...]]}
+                        let coordinates = [];
+                        try {
+                            let coords = zone.coordinates;
+                            
+                            // If coordinates is a string, parse it
+                            if (typeof coords === 'string') {
+                                coords = JSON.parse(coords);
                             }
-                            return parsed;
-                        }) || [];
-                        console.log('Zone:', zone.name, '- Coordinates count:', coords.length);
+                            
+                            // Handle GeoJSON format
+                            if (coords && coords.type === 'Polygon' && coords.coordinates) {
+                                // coords.coordinates is array of rings, get first ring (outer boundary)
+                                const ring = coords.coordinates[0];
+                                if (Array.isArray(ring)) {
+                                    coordinates = ring.map(coord => {
+                                        // GeoJSON uses [lng, lat] format, convert to {lat, lng}
+                                        const lng = parseFloat(coord[0]);
+                                        const lat = parseFloat(coord[1]);
+                                        
+                                        if (isNaN(lat) || isNaN(lng)) {
+                                        }
+                                        return { lat, lng };
+                                    });
+                                }
+                            } else if (Array.isArray(coords)) {
+                                // Already an array of coordinates
+                                coordinates = coords.map(coord => {
+                                    // Handle both {lat, lng} and {lat: x, lng: y} formats
+                                    const lat = parseFloat(coord.lat || coord[1]);
+                                    const lng = parseFloat(coord.lng || coord[0]);
+                                    
+                                    if (isNaN(lat) || isNaN(lng)) {
+                                    }
+                                    return { lat, lng };
+                                });
+                            }
+                        } catch (e) {
+                        }
+                        
                         return {
                             id: zone.id,
                             name: zone.name,
                             is_active: zone.is_active,
-                            coordinates: coords
+                            coordinates: coordinates
                         };
                     });
-                    console.log('✓ Total zones loaded for auto-detection:', allZonesData.length);
-                    console.log('First zone sample:', allZonesData[0]);
-                    return allZonesData; // Return the loaded zones
+                    return allZonesData;
                 } else {
-                    console.error('Data is not an array:', data);
-                    throw new Error('Invalid zones data format');
+                    throw new Error('No zones available');
                 }
             })
             .catch(error => {
-                console.error('Failed to load zones:', error);
                 throw error;
             });
         }
@@ -788,13 +831,11 @@
                 // Request user's location and auto-detect zone
                 function requestUserLocation() {
                     if (navigator.geolocation) {
-                        console.log('Requesting user location...');
+
                         navigator.geolocation.getCurrentPosition(
                             function (position) {
                                 const lat = position.coords.latitude;
                                 const lng = position.coords.longitude;
-                                console.log('✓ User location obtained:', lat, lng);
-                                
                                 // Set latitude and longitude fields
                                 document.getElementById('latitude').value = lat;
                                 document.getElementById('longitude').value = lng;
@@ -817,16 +858,16 @@
                                 
                                 // Wait for zones to load, THEN auto-detect zone
                                 zonesPromise.then(() => {
-                                    console.log('Zones loaded, now detecting zone...');
+
                                     detectAndSelectZone(lat, lng);
                                 }).catch(error => {
-                                    console.error('Failed to load zones before detection:', error);
+
                                     toastr.error('Failed to load zones. Please refresh and try again.');
                                 });
                             },
                             function (error) {
-                                console.warn('Geolocation error:', error.message);
-                                console.warn('Error code:', error.code);
+
+
                                 
                                 let errorMsg = 'Could not access your location. ';
                                 if (error.code === 1) errorMsg += 'Please allow location access in browser settings.';
@@ -852,7 +893,7 @@
                             }
                         );
                     } else {
-                        console.warn('Geolocation not supported');
+
                         toastr.warning('Location service not supported by your browser.', {
                             closeButton: true,
                             progressBar: true,
@@ -876,7 +917,7 @@
                         lng: defaultLng
                     };
                     
-                    console.log('Initializing map with location:', myLatLng);
+
                     
                     const map = new google.maps.Map(document.getElementById("location_map_canvas"), {
                         center: myLatLng,
@@ -891,7 +932,7 @@
                     });
 
                     marker.setMap(map);
-                    console.log('✓ Map initialized and marker placed');
+
                     
                     var geocoder = geocoder = new google.maps.Geocoder();
                     google.maps.event.addListener(map, 'click', function (mapsMouseEvent) {
@@ -939,7 +980,7 @@
                         const bounds = new google.maps.LatLngBounds();
                         places.forEach((place) => {
                             if (!place.geometry || !place.geometry.location) {
-                                console.log("Returned place contains no geometry");
+
                                 return;
                             }
                             var mrkr = new google.maps.Marker({

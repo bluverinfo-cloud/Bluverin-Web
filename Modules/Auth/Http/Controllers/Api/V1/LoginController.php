@@ -139,7 +139,13 @@ class LoginController extends Controller
             ]), 401);
         }
 
-        return response()->json(response_formatter(AUTH_LOGIN_200, self::authenticate($user, PROVIDER_PANEL_ACCESS)), 200);
+        $authData = self::authenticate($user, PROVIDER_PANEL_ACCESS);
+        $authData['service_availability_suspended'] = !$user->provider->service_availability;
+        if (!$user->provider->service_availability) {
+            $authData['suspension_message'] = translate('Your_services_have_been_suspended_contact_support');
+        }
+
+        return response()->json(response_formatter(AUTH_LOGIN_200, $authData), 200);
     }
 
 

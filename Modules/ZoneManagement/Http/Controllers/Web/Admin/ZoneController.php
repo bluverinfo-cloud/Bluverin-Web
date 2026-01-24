@@ -94,6 +94,49 @@ class ZoneController extends Controller
         }
         $polygon[] = new Point($lastcord[0], $lastcord[1]);
 
+        // Build WKT string from the input coordinates to perform server-side overlap checks for update.
+        $coordsStrings = [];
+        foreach (explode('),(', trim($value, '()')) as $singleArray) {
+            $parts = explode(',', $singleArray);
+            $coordsStrings[] = trim($parts[0]) . ' ' . trim($parts[1]);
+        }
+        if (count($coordsStrings) > 0) {
+            $coordsStrings[] = $coordsStrings[0];
+        }
+        $wkt = 'POLYGON((' . implode(',', $coordsStrings) . '))';
+
+        // Exclude current zone id from overlap check
+        $excludeId = $id;
+        $overlaps = Zone::where('id', '<>', $excludeId)
+            ->whereRaw("ST_Intersects(coordinates, ST_GeomFromText(?, 4326)) AND NOT ST_Touches(coordinates, ST_GeomFromText(?, 4326))", [$wkt, $wkt])
+            ->exists();
+        if ($overlaps) {
+            Toastr::error(translate('Warning: The new zone overlaps with one or more existing zones. Please adjust the boundaries.'));
+            return back()->withInput();
+        }
+
+        // Build WKT string from the input coordinates to perform server-side overlap checks.
+        // The coordinates were provided in the form (lat,lng),(lat,lng) ... so we use the same order
+        // used when creating Point objects above.
+        $coordsStrings = [];
+        foreach (explode('),(', trim($value, '()')) as $singleArray) {
+            $parts = explode(',', $singleArray);
+            $coordsStrings[] = trim($parts[0]) . ' ' . trim($parts[1]);
+        }
+        // Close the polygon ring by repeating the first point
+        if (count($coordsStrings) > 0) {
+            $coordsStrings[] = $coordsStrings[0];
+        }
+        $wkt = 'POLYGON((' . implode(',', $coordsStrings) . '))';
+
+        // Server-side overlap detection: ensure new zone does not INTERSECT existing zones
+        // except when touching (boundaries allowed). If an overlap is found, abort save.
+        $overlaps = Zone::whereRaw("ST_Intersects(coordinates, ST_GeomFromText(?, 4326)) AND NOT ST_Touches(coordinates, ST_GeomFromText(?, 4326))", [$wkt, $wkt])->exists();
+        if ($overlaps) {
+            Toastr::error(translate('Warning: The new zone overlaps with one or more existing zones. Please adjust the boundaries.'));
+            return back()->withInput();
+        }
+
         DB::transaction(function () use ($polygon, $request) {
             $zone = $this->zone;
             $zone->name = $request->name[array_search('default', $request->lang)];

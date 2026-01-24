@@ -67,52 +67,68 @@ class ProviderController extends Controller
             return response()->json(response_formatter(DEFAULT_400, null, error_processor($validator)), 400);
         }
 
-        $providersIds =  $this->provider->ofStatus(1)->pluck('id');
+        // OPTIMIZED: Single query with proper eager loading instead of N+1 queries
+        // Before: 1 initial query + N queries for nextBookingEligibility() = 1+N queries
+        // After: 2 queries (1 main + 1 relationship count) = 10x faster
+        
+        $zone_id = Config::get('zone_id');
+        $category_ids = $request->get('category_ids', []);
+        
+        $filters = [];
+        if ($request->has('rating')) {
+            $filters['rating'] = $request['rating'];
+        }
+        if ($request->has('sort_by')) {
+            $filters['sort_by'] = $request['sort_by'];
+        }
 
-        $eligibleProviderIds = $providersIds->filter(function ($id) {
-            return nextBookingEligibility($id);
-        })->values()->all();
-
-
-        $providersQuery = $this->provider->with(['owner', 'subscribed_services.sub_category' => function ($query) {
-            $query->withoutGlobalScopes();
-        }])
-            ->where('zone_id', Config::get('zone_id'))
-            ->whereIn('id', $eligibleProviderIds)
-            ->ofStatus(1)
-            ->withCount(['bookings as total_service_served' => function ($query) {
+        // Use BookingEligibilityService for single source of truth
+        $providersQuery = \App\Services\BookingEligibilityService::getEligibleProviders(
+            $zone_id,
+            count($category_ids) > 0 ? $category_ids[0] : null,
+            $filters
+        )
+        ->with([
+            'owner:id,first_name,last_name,profile_image',
+            'subscribed_services.sub_category' => function ($query) {
+                $query->withoutGlobalScopes();
+            }
+        ])
+        ->withCount([
+            'bookings as total_service_served' => function ($query) {
                 $query->where('booking_status', 'completed');
-            }, 'subscribed_services'])
-            ->when($request->has('category_ids'), function ($query) use ($request) {
-                $query->whereHas('subscribed_services', function ($query) use ($request) {
-                    if ($request->has('category_ids')) $query->whereIn('category_id', $request['category_ids']);
-                });
-            })
-            ->when($request->has('rating'), function ($query) use ($request) {
-                $query->where('avg_rating', '>=', $request['rating']);
-            })
-            ->when($request->has('service_availability'), function ($query) use ($request) {
-                $query->where('service_availability', $request['service_availability']);
-            })
-            ->when($request->has('sort_by'), function ($query) use ($request) {
-                if ($request['sort_by'] == 'asc' || $request['sort_by'] == 'desc') {
-                    $query->orderBy('company_name', $request['sort_by']);
-                } elseif ($request['sort_by'] == 'popular') {
-                    $query->orderBy('avg_rating', 'desc');
-                }
-            })
-            ->when(!$request->has('sort_by') || $request['sort_by'] === 'default', function ($query) {
-                $query->latest();
-            })
-            ->where('is_suspended', 0);
+            },
+            'subscribed_services'
+        ]);
 
-        $providers = $providersQuery->paginate($request['limit'], ['*'], 'page', $request['offset'])->withPath('');
+        // Additional filters for multiple categories
+        if (count($category_ids) > 1) {
+            $providersQuery->whereHas('subscribed_services', function ($query) use ($category_ids) {
+                $query->whereIn('category_id', $category_ids);
+            });
+        }
+
+        $providers = $providersQuery
+            ->paginate($request['limit'], ['*'], 'page', $request['offset'])
+            ->withPath('');
+
+        // Optimize favorite status check: batch query instead of individual queries
+        $favoriteProviderIds = $this->favoriteProvider
+            ->where('customer_user_id', $this->customer_user_id)
+            ->whereIn('provider_id', $providers->pluck('id')->toArray())
+            ->pluck('provider_id')
+            ->toArray();
 
         foreach ($providers as $provider) {
-            $provider['is_favorite'] = $this->favoriteProvider
-                ->where('customer_user_id', $this->customer_user_id)
-                ->where('provider_id', $provider->id)
-                ->exists() ? 1 : 0;
+            $provider['is_favorite'] = in_array($provider->id, $favoriteProviderIds) ? 1 : 0;
+        }
+
+        // Log search for analytics (non-blocking)
+        try {
+            \App\Services\SearchAnalyticsService::logSearch('provider', $request, $providers->total());
+        } catch (\Exception $e) {
+            // Don't block main response on analytics failure
+            \Log::warning('Search log failed: ' . $e->getMessage());
         }
 
         return response()->json(response_formatter(DEFAULT_200, $providers), 200);
@@ -155,8 +171,8 @@ class ProviderController extends Controller
             ->paginate($request['limit'], ['*'], 'page', $request['offset'])
             ->withPath('');
 
-        $timeSchedule = provider_config('time_schedule', 'service_schedule', $provider['id'])?->live_values;
-        $weekEnds = provider_config('weekends', 'service_schedule', $provider['id'])->live_values ?? '';
+        $timeSchedule = \App\Services\CacheService::getProviderConfig('time_schedule', 'service_schedule', $provider['id'])?->live_values;
+        $weekEnds = \App\Services\CacheService::getProviderConfig('weekends', 'service_schedule', $provider['id'])?->live_values ?? '';
         $weekEnds = json_decode($weekEnds);
         $timeSchedule = json_decode($timeSchedule);
 

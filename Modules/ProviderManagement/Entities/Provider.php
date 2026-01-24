@@ -17,12 +17,14 @@ use Modules\ReviewModule\Entities\Review;
 use Modules\UserManagement\Entities\Serviceman;
 use Modules\UserManagement\Entities\User;
 use App\Traits\HasUuid;
+use App\Traits\ProfileCompletionTrait;
 use Modules\ZoneManagement\Entities\Zone;
 
 class Provider extends Model
 {
     use HasFactory;
     use HasUuid;
+    use ProfileCompletionTrait;
     use SoftDeletes;
 
     protected $casts = [
@@ -35,10 +37,34 @@ class Provider extends Model
         'commission_percentage' => 'float',
         'is_active' => 'integer',
         'is_approved' => 'integer',
-        'coordinates' => 'json'
+        'coordinates' => 'json',
+        'profile_completion' => 'array',
     ];
 
-    protected $fillable = [];
+    protected $fillable = [
+        'user_id',
+        'company_name',
+        'company_phone',
+        'company_email',
+        'company_address',
+        'logo',
+        'contact_person_name',
+        'contact_person_phone',
+        'contact_person_email',
+        'is_active',
+        'is_approved',
+        'zone_id',
+        'coordinates',
+        'order_count',
+        'service_man_count',
+        'service_capacity_per_day',
+        'rating_count',
+        'avg_rating',
+        'profile_completion',
+        'profile_completion_percentage',
+        'commission_status',
+        'commission_percentage',
+    ];
 
     protected $hidden = [];
 
@@ -169,6 +195,8 @@ class Provider extends Model
             if($model->isDirty('logo') && $storageType != 'public'){
                 saveSingleImageDataToStorage(model: $model, modelColumn : 'logo', storageType : $storageType);
             }
+            // Update profile completion after save (silent update inside trait)
+            $model->updateProfileCompletion();
         });
     }
 }

@@ -3610,4 +3610,5 @@ _Message' => 'Customer notification for provider bid offer
   'No results found' => 'कोई परिणाम नहीं मिला',
   'Write a minimum of two characters.' => 'कम से कम दो अक्षर लिखें.',
   'successfully data fetched' => 'Successfully data fetched',
+  'Your_services_have_been_suspended_contact_support' => 'आपकी सेवाएं निलंबित कर दी गई हैं। कृपया फिर से सुविधा प्राप्त करने के लिए सहायता टीम से संपर्क करें।',
 );

@@ -354,6 +354,13 @@
             }
         }
 
+        // Ensure toastr appears above map overlays (especially fullscreen)
+        (function ensureToastrZIndex(){
+            var style = document.createElement('style');
+            style.innerHTML = '.toast, .toast-top-right, .toast-top-left, .toast-bottom-right, .toast-bottom-left { z-index: 200000 !important; }';
+            document.head.appendChild(style);
+        })();
+
         function resetMap(controlDiv) {
             const controlUI = document.createElement("div");
             controlUI.style.backgroundColor = "#fff";
@@ -431,6 +438,8 @@
                 var newPolygon = event.overlay;
                 var hasOverlap = checkZoneOverlap(newPolygon);
                 
+                // Set global flag so form submit can be blocked
+                window.zoneHasOverlap = !!hasOverlap;
                 if (hasOverlap) {
                     toastr.warning('{{translate("Warning: The new zone overlaps with one or more existing zones. Please adjust the boundaries.")}}', '', {
                         closeButton: true,
@@ -674,7 +683,16 @@
         function performValidation(event) {
             if (!lastpolygon) {
                 event.preventDefault();
+                toastr.error('{{ translate("Please draw a zone before submitting") }}', '', { positionClass: 'toast-top-right' });
+                return false;
             }
+
+            if (window.zoneHasOverlap) {
+                event.preventDefault();
+                toastr.error('{{ translate("Cannot save: Zone overlaps with existing zone. Adjust boundaries.") }}', '', { positionClass: 'toast-top-right' });
+                return false;
+            }
+            return true;
         }
 
         $('#zone-form').submit(function (event) {

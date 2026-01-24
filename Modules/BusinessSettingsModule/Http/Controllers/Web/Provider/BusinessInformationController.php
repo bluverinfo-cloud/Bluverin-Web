@@ -69,9 +69,9 @@ class BusinessInformationController extends Controller
         $dataValues = $this->providerSetting->where('settings_type', 'serviceman_config')->get();
         $webPage = $request->has('web_page') ? $request['web_page'] : 'service_availability';
 
-        $timeSchedule = provider_config('time_schedule', 'service_schedule', $providerId)->live_values ?? '';
+        $timeSchedule = \App\Services\CacheService::getProviderConfig('time_schedule', 'service_schedule', $providerId)?->live_values ?? '';
         $timeSchedule = json_decode($timeSchedule, true);
-        $weekEnds = provider_config('weekends', 'service_schedule', $providerId)->live_values ?? '';
+        $weekEnds = \App\Services\CacheService::getProviderConfig('weekends', 'service_schedule', $providerId)?->live_values ?? '';
         $weekEnds = json_decode($weekEnds);
 
         return view('businesssettingsmodule::provider.business', compact('dataValues', 'providerId', 'webPage', 'timeSchedule', 'weekEnds'));

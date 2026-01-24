@@ -133,14 +133,11 @@
                                             </textarea>
                                         </div>
 
-                                        <div class="map-warper overflow-hidden map_area">
-                                            <input id="pac-input" class="controls rounded search_area"
-                                                   title="{{translate('search_your_location_here')}}" type="text"
-                                                   placeholder="{{translate('search_here')}}"/>
-                                            <div class="map-warper dark-support rounded overflow-hidden">
-                                                <input id="pac-input" class="controls rounded search_area"
-                                                       title="{{translate('search_your_location_here')}}" type="text"
-                                                       placeholder="{{translate('search_here')}}"/>
+                                             <div class="map-warper overflow-hidden map_area">
+                                              <input id="pac-input" class="controls rounded search_area"
+                                                  title="{{translate('search_your_location_here')}}" type="text"
+                                                  placeholder="{{translate('search_here')}}"/>
+                                              <div class="map-warper dark-support rounded overflow-hidden">
                                                 <button type="button" id="clear-map-search" class="controls" 
                                                         style="background: #fff; border: none; border-radius: 3px; box-shadow: 0 2px 6px rgba(0,0,0,.3); cursor: pointer; display: none; padding: 8px; margin-left: 10px; margin-top: 10px;">
                                                     <span class="material-icons" style="font-size: 18px; color: #666; vertical-align: middle;">close</span>
@@ -187,6 +184,13 @@
             element.style.height = "5px";
             element.style.height = (element.scrollHeight) + "px";
         }
+
+        // Ensure toastr appears above map overlays (especially fullscreen)
+        (function ensureToastrZIndex(){
+            var style = document.createElement('style');
+            style.innerHTML = '.toast, .toast-top-right, .toast-top-left, .toast-bottom-right, .toast-bottom-left { z-index: 200000 !important; }';
+            document.head.appendChild(style);
+        })();
 
         let map; // Global declaration of the map
         let lat_longs = new Array();
@@ -336,7 +340,8 @@
                 // Check for overlap with existing zones
                 var newPolygon = event.overlay;
                 var hasOverlap = checkZoneOverlap(newPolygon);
-                
+                // Set global flag so form submit can be blocked
+                window.zoneHasOverlap = !!hasOverlap;
                 if (hasOverlap) {
                     toastr.warning('{{translate("Warning: The new zone overlaps with one or more existing zones. Please adjust the boundaries.")}}', '', {
                         closeButton: true,
@@ -584,7 +589,16 @@
         function performValidation(event) {
             if (!lastpolygon) {
                 event.preventDefault();
+                toastr.error('{{ translate("Please draw a zone before submitting") }}', '', { positionClass: 'toast-top-right' });
+                return false;
             }
+
+            if (window.zoneHasOverlap) {
+                event.preventDefault();
+                toastr.error('{{ translate("Cannot save: Zone overlaps with existing zone. Adjust boundaries.") }}', '', { positionClass: 'toast-top-right' });
+                return false;
+            }
+            return true;
         }
 
         $('form').submit(function(event) {

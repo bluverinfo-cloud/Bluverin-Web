@@ -28,9 +28,9 @@ class TimeScheduleController extends Controller
     {
         $providerId = $request->user()->provider->id;
         $provider = $this->provider->select('service_availability')->find($providerId);
-        $timeSchedule = provider_config('time_schedule', 'service_schedule', $providerId)->live_values ?? '';
+        $timeSchedule = \App\Services\CacheService::getProviderConfig('time_schedule', 'service_schedule', $providerId)?->live_values ?? '';
         $timeSchedule = json_decode($timeSchedule);
-        $weekEnds = provider_config('weekends', 'service_schedule', $providerId)->live_values ?? '';
+        $weekEnds = \App\Services\CacheService::getProviderConfig('weekends', 'service_schedule', $providerId)?->live_values ?? '';
         $weekEnds = json_decode($weekEnds);
 
         return response()->json(response_formatter(DEFAULT_200, [

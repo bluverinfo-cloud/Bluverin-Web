@@ -167,8 +167,8 @@ class CartController extends Controller
         $walletBalance = $this->user->find($customerUserId)?->wallet_balance ?? 0;
 
         $additionalCharge = 0;
-        if ((business_config('booking_additional_charge', 'booking_setup'))?->live_values) {
-            $additionalCharge = (business_config('additional_charge_fee_amount', 'booking_setup'))?->live_values;
+        if ((\App\Services\CacheService::getBusinessSetting('booking_additional_charge', 'booking_setup'))?->live_values) {
+            $additionalCharge = (\App\Services\CacheService::getBusinessSetting('additional_charge_fee_amount', 'booking_setup'))?->live_values;
         }
 
         foreach ($cart as $cartItem) {
@@ -191,8 +191,8 @@ class CartController extends Controller
             }
             if ($cartItem?->provider) {
                 $providerId = optional($cartItem->provider)->id;
-                $timeSchedule = provider_config('time_schedule', 'service_schedule', $providerId)->live_values ?? '';
-                $weekEnds = provider_config('weekends', 'service_schedule', $providerId)->live_values ?? '';
+                $timeSchedule = \App\Services\CacheService::getProviderConfig('time_schedule', 'service_schedule', $providerId)?->live_values ?? '';
+                $weekEnds = \App\Services\CacheService::getProviderConfig('weekends', 'service_schedule', $providerId)?->live_values ?? '';
                 $weekEnds = json_decode($weekEnds);
                 $timeSchedule = json_decode($timeSchedule);
                 $cartItem->provider->weekends = $weekEnds ?? [];
@@ -245,8 +245,8 @@ class CartController extends Controller
         foreach ($cart as $item) {
             if ($item->provider) {
                 $providerId = $item->provider->id;
-                $timeSchedule = provider_config('time_schedule', 'service_schedule', $providerId)->live_values ?? '';
-                $weekEnds = provider_config('weekends', 'service_schedule', $providerId)->live_values ?? '';
+                $timeSchedule = \App\Services\CacheService::getProviderConfig('time_schedule', 'service_schedule', $providerId)?->live_values ?? '';
+                $weekEnds = \App\Services\CacheService::getProviderConfig('weekends', 'service_schedule', $providerId)?->live_values ?? '';
                 $weekEnds = json_decode($weekEnds);
                 $timeSchedule = json_decode($timeSchedule);
                 $item->provider->weekends = $weekEnds ?? [];
@@ -257,8 +257,8 @@ class CartController extends Controller
         }
 
         $additionalCharge = 0;
-        if ((business_config('booking_additional_charge', 'booking_setup'))?->live_values) {
-            $additionalCharge = (business_config('additional_charge_fee_amount', 'booking_setup'))?->live_values;
+        if ((\App\Services\CacheService::getBusinessSetting('booking_additional_charge', 'booking_setup'))?->live_values) {
+            $additionalCharge = (\App\Services\CacheService::getBusinessSetting('additional_charge_fee_amount', 'booking_setup'))?->live_values;
         }
         $totalCost = $cart->sum('total_cost');
         $totalTax = $cart->sum('tax_amount');

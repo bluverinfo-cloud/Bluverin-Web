@@ -114,6 +114,31 @@
     <source src="{{asset('public/assets/provider-module')}}/sound/notification.mp3" type="audio/mpeg">
 </audio>
 
+    <!-- Incoming booking modal -->
+    <div class="modal fade" id="incomingBookingModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="--bs-modal-width: 600px;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">{{ translate('New Booking Request') }}</h5>
+                </div>
+                <div class="modal-body">
+                    <div id="incomingBookingContent">
+                        <p><strong>{{ translate('Booking ID') }}:</strong> <span id="ib-booking-id"></span></p>
+                        <p><strong>{{ translate('Amount') }}:</strong> <span id="ib-amount"></span></p>
+                        <p><strong>{{ translate('Schedule') }}:</strong> <span id="ib-schedule"></span></p>
+                        <div><strong>{{ translate('Services') }}:</strong>
+                            <ul id="ib-services-list"></ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn--danger" id="ib-ignore">{{ translate('Ignore') }}</button>
+                    <button type="button" class="btn btn--primary" id="ib-accept">{{ translate('Accept') }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 <script>
     "use strict";
 
@@ -591,6 +616,105 @@
 
 
 @stack('script')
+
+<script>
+    // Real-time booking popup via Laravel Echo (if configured)
+    (function(){
+        var providerId = {{ json_encode(optional(auth()->user()->provider)->id) }};
+        var zoneId = {{ json_encode(optional(auth()->user()->provider)->zone_id) }};
+        var currentBookingId = null;
+        var audioEl = document.getElementById('audio-element');
+
+        function playLoop() {
+            try {
+                audioEl.loop = true;
+                audioEl.play();
+            } catch (e) {
+                // ignore
+            }
+        }
+
+        function stopLoop() {
+            try {
+                audioEl.pause();
+                audioEl.currentTime = 0;
+            } catch (e) {}
+        }
+
+        function showIncoming(booking) {
+            currentBookingId = booking.id;
+            $('#ib-booking-id').text(booking.readable_id || booking.id);
+            $('#ib-amount').text(booking.total_booking_amount || '');
+            $('#ib-schedule').text(booking.service_schedule || '');
+            $('#ib-services-list').html('');
+            (booking.details || []).forEach(function(d){
+                $('#ib-services-list').append('<li>' + (d.service_name || '') + ' x ' + (d.quantity || 1) + ' — ' + (d.total_cost || '') + '</li>');
+            });
+            $('#incomingBookingModal').modal({backdrop: 'static', keyboard: false});
+            $('#incomingBookingModal').modal('show');
+            playLoop();
+        }
+
+        function hideIncoming() {
+            currentBookingId = null;
+            $('#incomingBookingModal').modal('hide');
+            stopLoop();
+        }
+
+        // accept/ignore button handlers — stop audio/modal immediately, then call backend
+        $('#ib-accept').on('click', function(){
+            if (!currentBookingId) return;
+            $('#ib-accept,#ib-ignore').prop('disabled', true);
+            hideIncoming();
+            var url = '{{ url('provider/booking/request-accept') }}' + '/' + currentBookingId;
+            $.get({url: url}).done(function(){
+                // navigate to booking details for the accepted booking
+                window.location.href = '{{ url('provider/booking/details') }}' + '/' + currentBookingId + '?web_page=details';
+            }).fail(function(){
+                toastr.error('{{ translate("Something went wrong") }}');
+            });
+        });
+
+        $('#ib-ignore').on('click', function(){
+            if (!currentBookingId) return;
+            $('#ib-accept,#ib-ignore').prop('disabled', true);
+            hideIncoming();
+            var url = '{{ url('provider/booking/request-ignore') }}' + '/' + currentBookingId;
+            $.get({url: url}).fail(function(){
+                toastr.error('{{ translate("Something went wrong") }}');
+            });
+        });
+
+        // close modal stops audio as well
+        $('#incomingBookingModal').on('hidden.bs.modal', function(){ stopLoop(); });
+
+        if (typeof window.Echo !== 'undefined' && zoneId) {
+            try {
+                window.Echo.channel('zone.booking.' + zoneId)
+                    .listen('BookingRequested', function(e) {
+                        // show only if provider is available
+                        var available = {{ json_encode(auth()->user()?->provider?->service_availability ?? 1) }};
+                        if (available == 1) {
+                            showIncoming(e);
+                        }
+                    })
+                    .listen('BookingAccepted', function(e) {
+                        if (!currentBookingId) return;
+                        if (e.booking_id == currentBookingId) {
+                            // if someone else accepted, just close
+                            hideIncoming();
+                            if (e.accepted_by == providerId) {
+                                // optionally navigate to accepted booking details
+                                // location.href = '{{ url('provider/booking/details') }}/' + currentBookingId + '?web_page=details';
+                            }
+                        }
+                    });
+            } catch (err) {
+                console.error('Echo subscription failed', err);
+            }
+        }
+    })();
+</script>
 
 </body>
 

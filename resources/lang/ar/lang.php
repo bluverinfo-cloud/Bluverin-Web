@@ -4641,4 +4641,5 @@ _Message' => 'Customer notification for provider bid offer
   'If you close the tab, the progress made will be saved but remaining content will not be translated.' => 'إذا قمت بإغلاق علامة التبويب، فسيتم حفظ التقدم المحرز ولكن لن تتم ترجمة المحتوى المتبقي.',
   'Be patient, don’t close or terminate your tab or browser.' => 'كن صبورًا ولا تغلق أو تنهي علامة التبويب أو المتصفح.',
   'If you close now, the progress made so far will be saved. The remaining content will not be translated.' => 'إذا قمت بإغلاق الآن سيتم حفظ التقدم المحرز حتى الآن. ',
+  'Your_services_have_been_suspended_contact_support' => 'تم إيقاف خدماتك. يرجى الاتصال بفريق الدعم لإعادة الحصول على الوصول.',
 );

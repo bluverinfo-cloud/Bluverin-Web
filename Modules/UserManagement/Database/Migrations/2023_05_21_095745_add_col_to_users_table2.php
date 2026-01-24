@@ -14,9 +14,15 @@ class AddColToUsersTable2 extends Migration
     public function up()
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->tinyInteger('login_hit_count')->default('0');
-            $table->boolean('is_temp_blocked')->default('0');
-            $table->timestamp('temp_block_time')->nullable();
+            if (!Schema::hasColumn('users', 'login_hit_count')) {
+                $table->tinyInteger('login_hit_count')->default('0');
+            }
+            if (!Schema::hasColumn('users', 'is_temp_blocked')) {
+                $table->boolean('is_temp_blocked')->default('0');
+            }
+            if (!Schema::hasColumn('users', 'temp_block_time')) {
+                $table->timestamp('temp_block_time')->nullable();
+            }
         });
     }
 

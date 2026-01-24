@@ -281,8 +281,8 @@ class BookingController extends Controller
 
             return response()->json(response_formatter(DEFAULT_200, [
                 'booking' => $booking,
-                'provider_serviceman_can_cancel_booking' => (int)provider_config('provider_serviceman_can_cancel_booking', 'serviceman_config', $booking->provider_id)?->live_values,
-                'provider_serviceman_can_edit_booking' => (int)provider_config('provider_serviceman_can_edit_booking', 'serviceman_config', $booking->provider_id)?->live_values,
+                'provider_serviceman_can_cancel_booking' => (int)\App\Services\CacheService::getProviderConfig('provider_serviceman_can_cancel_booking', 'serviceman_config', $booking->provider_id)?->live_values,
+                'provider_serviceman_can_edit_booking' => (int)\App\Services\CacheService::getProviderConfig('provider_serviceman_can_edit_booking', 'serviceman_config', $booking->provider_id)?->live_values,
             ]), 200);
         }
         return response()->json(response_formatter(DEFAULT_204), 200);
@@ -305,8 +305,8 @@ class BookingController extends Controller
         if (isset($booking)) {
             return response()->json(response_formatter(DEFAULT_200, [
                 'booking' => $booking,
-                'provider_serviceman_can_cancel_booking' => (int)provider_config('provider_serviceman_can_cancel_booking', 'serviceman_config', $booking->provider_id)?->live_values,
-                'provider_serviceman_can_edit_booking' => (int)provider_config('provider_serviceman_can_edit_booking', 'serviceman_config', $booking->provider_id)?->live_values,
+                'provider_serviceman_can_cancel_booking' => (int)\App\Services\CacheService::getProviderConfig('provider_serviceman_can_cancel_booking', 'serviceman_config', $booking->provider_id)?->live_values,
+                'provider_serviceman_can_edit_booking' => (int)\App\Services\CacheService::getProviderConfig('provider_serviceman_can_edit_booking', 'serviceman_config', $booking->provider_id)?->live_values,
             ]), 200);
         }
         return response()->json(response_formatter(DEFAULT_204), 200);
@@ -508,7 +508,7 @@ class BookingController extends Controller
         if (!is_null($request['service_schedule'])) $booking->service_schedule = $request['service_schedule'];
         $booking->save();
 
-        $editAccess = (boolean)provider_config('provider_serviceman_can_edit_booking', 'serviceman_config', $booking->provider_id)?->live_values;
+        $editAccess = (boolean)\App\Services\CacheService::getProviderConfig('provider_serviceman_can_edit_booking', 'serviceman_config', $booking->provider_id)?->live_values;
         $request['service_info'] = collect(json_decode($request['service_info'], true));
         $serviceInfoValidated = $request['service_info']?->first()['quantity'] ?? null;
 
@@ -616,7 +616,7 @@ class BookingController extends Controller
         if (!is_null($request['service_schedule'])) $booking->service_schedule = $request['service_schedule'];
         $booking->save();
 
-        $editAccess = (boolean)provider_config('provider_serviceman_can_edit_booking', 'serviceman_config', $booking->provider_id)?->live_values;
+        $editAccess = (boolean)\App\Services\CacheService::getProviderConfig('provider_serviceman_can_edit_booking', 'serviceman_config', $booking->provider_id)?->live_values;
         $request['service_info'] = collect(json_decode($request['service_info'], true));
         $serviceInfoValidated = $request['service_info']?->first()['quantity'] ?? null;
 

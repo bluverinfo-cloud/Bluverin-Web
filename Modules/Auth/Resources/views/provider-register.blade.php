@@ -245,6 +245,10 @@
                                                     value="driving_license" {{old('identity_type')=='driving_license'?'selected':''}}>{{translate('driving_license')}}</option>
                                                 <option
                                                     value="trade_license" {{old('identity_type')=='trade_license'?'selected':''}}>{{translate('trade_license')}}</option>
+                                                <option
+                                                    value="gst_number" {{old('identity_type')=='gst_number'?'selected':''}}>{{translate('GST_Number')}}</option>
+                                                <option
+                                                    value="aadhar" {{old('identity_type')=='aadhar'?'selected':''}}>{{translate('Aadhar')}}</option>
                                             </select>
                                         </div>
                                     </div>
@@ -434,6 +438,7 @@
     </div>
 
     <script src="{{asset('public/assets/provider-module')}}/js/jquery-3.6.0.min.js"></script>
+    <script src="https://maps.googleapis.com/maps/api/js?key={{business_config('google_map', 'third_party')?->live_values['map_api_key_client']}}&libraries=places,geometry&v=3.45.8"></script>
     <script src="{{asset('public/assets/provider-module')}}/js/bootstrap.bundle.min.js"></script>
     <script src="{{asset('public/assets/provider-module')}}/plugins/perfect-scrollbar/perfect-scrollbar.min.js"></script>
     <script src="{{asset('public/assets/provider-module')}}/js/main.js"></script>
@@ -688,7 +693,6 @@
 
     <script src="{{asset('public/assets/provider-module')}}/js//tags-input.min.js"></script>
     <script src="{{asset('public/assets/provider-module')}}/js/spartan-multi-image-picker.js"></script>
-    <script src="https://maps.googleapis.com/maps/api/js?key={{business_config('google_map', 'third_party')?->live_values['map_api_key_client']}}&libraries=places&v=3.45.8"></script>
     <script>
         "use strict";
 
@@ -711,7 +715,6 @@
                 });
             },
             // onRemoveRow: function (index) {
-            //     console.log(index);
             // },
             onExtensionErr: function (index, file) {
                 toastr.error('{{translate('Please_only_input_png_or_jpg_type_file')}}', {
@@ -756,27 +759,283 @@
 
 
         $(document).ready(function () {
-            function initAutocomplete(mapCanvasId) {
+            // Default location values
+            const DEFAULT_LAT = {{ isset($defaultLatitude) && $defaultLatitude ? $defaultLatitude : '23.811842872190343' }};
+            const DEFAULT_LNG = {{ isset($defaultLongitude) && $defaultLongitude ? $defaultLongitude : '90.356331' }};
+            
+            // Global variable for zones data
+            let allZonesData = [];
+            let mapInitialized = false;
+
+            // Function to load all zones data - Returns a Promise
+            function loadZonesData() {
+                
+                // Use public API endpoint with pagination parameters to get all zones
+                // Max limit is 200 per API validation
+                const params = new URLSearchParams({
+                    'limit': 200,
+                    'offset': 1
+                });
+                
+                return fetch('/api/v1/zones?' + params.toString(), {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                })
+                .then(response => {
+                    if (!response.ok) throw new Error('Failed to fetch zones: ' + response.status);
+                    return response.json();
+                })
+                .then(data => {
+                    
+                    // Handle API response format: {response_code, message, content: {...}}
+                    let zones = [];
+                    
+                    if (Array.isArray(data)) {
+                        zones = data;
+                    } else if (data.content) {
+                        // Response from Laravel API wrapper
+                        if (Array.isArray(data.content)) {
+                            zones = data.content;
+                        } else if (data.content.data) {
+                            // Paginated response
+                            zones = Array.isArray(data.content.data) ? data.content.data : [];
+                        }
+                    } else if (data.data) {
+                        zones = Array.isArray(data.data) ? data.data : [];
+                    }
+                    
+                    
+                    if (Array.isArray(zones) && zones.length > 0) {
+                        
+                        allZonesData = zones.map(zone => {
+                            // Parse coordinates - they might be a JSON string or already an array
+                            // GeoJSON format: {type: 'Polygon', coordinates: [[[lng, lat], [lng, lat], ...]]}
+                            let coordinates = [];
+                            try {
+                                let coords = zone.coordinates;
+                                
+                                // If coordinates is a string, parse it
+                                if (typeof coords === 'string') {
+                                    coords = JSON.parse(coords);
+                                }
+                                
+                                // Handle GeoJSON format
+                                if (coords && coords.type === 'Polygon' && coords.coordinates) {
+                                    // coords.coordinates is array of rings, get first ring (outer boundary)
+                                    const ring = coords.coordinates[0];
+                                    if (Array.isArray(ring)) {
+                                        coordinates = ring.map(coord => {
+                                            // GeoJSON uses [lng, lat] format, convert to {lat, lng}
+                                            const lng = parseFloat(coord[0]);
+                                            const lat = parseFloat(coord[1]);
+                                            
+                                            if (isNaN(lat) || isNaN(lng)) {
+                                            }
+                                            return { lat, lng };
+                                        });
+                                    }
+                                } else if (Array.isArray(coords)) {
+                                    // Already an array of coordinates
+                                    coordinates = coords.map(coord => {
+                                        // Handle both {lat, lng} and {lat: x, lng: y} formats
+                                        const lat = parseFloat(coord.lat || coord[1]);
+                                        const lng = parseFloat(coord.lng || coord[0]);
+                                        
+                                        if (isNaN(lat) || isNaN(lng)) {
+                                        }
+                                        return { lat, lng };
+                                    });
+                                }
+                            } catch (e) {
+                            }
+                            
+                            return {
+                                id: zone.id,
+                                name: zone.name,
+                                is_active: zone.is_active,
+                                coordinates: coordinates
+                            };
+                        });
+                        return allZonesData;
+                    } else {
+                        throw new Error('No zones available');
+                    }
+                })
+                .catch(error => {
+                    throw error;
+                });
+            }
+
+            // Function to detect which zone contains the given coordinates
+            function detectAndSelectZone(lat, lng) {
+                
+                if (!google.maps.geometry || !google.maps.geometry.poly) {
+                    toastr.error('Geometry library not loaded. Please refresh the page.');
+                    return;
+                }
+
+                const point = new google.maps.LatLng(parseFloat(lat), parseFloat(lng));
+                let foundZoneId = null;
+                let foundZoneName = '';
+
+                if (allZonesData.length === 0) {
+                    toastr.warning('Loading zones data... Please try again after a moment.', {
+                        closeButton: true,
+                        progressBar: true,
+                        timeOut: 3000
+                    });
+                    return;
+                }
+
+                // Check each zone to see if the point is inside
+                for (let i = 0; i < allZonesData.length; i++) {
+                    const zone = allZonesData[i];
+                    
+                    if (zone.coordinates && zone.coordinates.length > 0) {
+                        try {
+                            const polygon = new google.maps.Polygon({
+                                paths: zone.coordinates
+                            });
+
+                            
+                            const isContained = google.maps.geometry.poly.containsLocation(point, polygon);
+                            
+
+                            if (isContained) {
+                                foundZoneId = zone.id;
+                                foundZoneName = zone.name;
+                                break;
+                            }
+                        } catch (e) {
+                        }
+                    }
+                }
+
+                // Update the zone selector
+                const zoneSelect = document.querySelector('select[name="zone_id"]');
+                if (zoneSelect && foundZoneId) {
+                    zoneSelect.value = foundZoneId;
+                    // Trigger change event
+                    $(zoneSelect).trigger('change');
+                    toastr.success('Zone automatically detected: ' + foundZoneName, {
+                        closeButton: true,
+                        progressBar: true,
+                        timeOut: 3000
+                    });
+                } else if (zoneSelect) {
+                    toastr.warning('No zone found for this location. Please select manually.', {
+                        closeButton: true,
+                        progressBar: true,
+                        timeOut: 4000
+                    });
+                }
+            }
+
+            // Load zones data for auto-detection
+            const zonesPromise = loadZonesData();
+            
+            // Request user's location and auto-detect zone
+            function requestUserLocation() {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(
+                        function (position) {
+                            const lat = position.coords.latitude;
+                            const lng = position.coords.longitude;
+                            
+                            // Set latitude and longitude fields
+                            document.getElementById('latitude').value = lat;
+                            document.getElementById('longitude').value = lng;
+                            
+                            // Show notification
+                            toastr.info('📍 Location detected: ' + lat.toFixed(4) + ', ' + lng.toFixed(4), {
+                                closeButton: true,
+                                progressBar: true,
+                                timeOut: 3000
+                            });
+                            
+                            // Store user location globally
+                            window.userLocation = { lat: lat, lng: lng };
+                            
+                            // Initialize map with user location
+                            if (!mapInitialized) {
+                                initAutocomplete('location_map_canvas', lat, lng);
+                                mapInitialized = true;
+                            }
+                            
+                            // Wait for zones to load, THEN auto-detect zone
+                            zonesPromise.then(() => {
+                                detectAndSelectZone(lat, lng);
+                            }).catch(error => {
+                                toastr.error('Failed to load zones. Please refresh and try again.');
+                            });
+                        },
+                        function (error) {
+                            let errorMsg = 'Could not access your location. ';
+                            if (error.code === 1) errorMsg += 'Please allow location access in browser settings.';
+                            else if (error.code === 2) errorMsg += 'Location service unavailable.';
+                            else if (error.code === 3) errorMsg += 'Location request timed out.';
+                            
+                            toastr.warning(errorMsg, {
+                                closeButton: true,
+                                progressBar: true,
+                                timeOut: 5000
+                            });
+                            
+                            // Initialize map with default location
+                            if (!mapInitialized) {
+                                initAutocomplete('location_map_canvas', DEFAULT_LAT, DEFAULT_LNG);
+                                mapInitialized = true;
+                            }
+                        },
+                        {
+                            enableHighAccuracy: true,
+                            timeout: 10000,
+                            maximumAge: 0
+                        }
+                    );
+                } else {
+                    toastr.warning('Location service not supported by your browser.', {
+                        closeButton: true,
+                        progressBar: true,
+                        timeOut: 4000
+                    });
+                    
+                    // Initialize map with default location
+                    if (!mapInitialized) {
+                        initAutocomplete('location_map_canvas', DEFAULT_LAT, DEFAULT_LNG);
+                        mapInitialized = true;
+                    }
+                }
+            }
+            
+            // Request location when page loads
+            requestUserLocation();
+            
+            function initAutocomplete(mapCanvasId, defaultLat, defaultLng) {
                 var myLatLng = {
-                    lat: {{ $defaultLatitude }} ?? 23.811842872190343,
-                    lng: {{ $defaultLatitude }} ?? 90.356331
+                    lat: defaultLat,
+                    lng: defaultLng
                 };
+                
                 const map = new google.maps.Map(document.getElementById(mapCanvasId), {
-                    center: {
-                        lat: {{ $defaultLatitude }} ?? 23.811842872190343,
-                        lng: {{ $defaultLatitude }} ?? 90.356331
-                    },
-                    zoom: 13,
+                    center: myLatLng,
+                    zoom: 15,
                     mapTypeId: "roadmap",
                 });
 
                 var marker = new google.maps.Marker({
                     position: myLatLng,
                     map: map,
+                    animation: google.maps.Animation.DROP
                 });
 
                 marker.setMap(map);
-                var geocoder = geocoder = new google.maps.Geocoder();
+                
+                var geocoder = new google.maps.Geocoder();
+                
                 google.maps.event.addListener(map, 'click', function (mapsMouseEvent) {
                     var coordinates = JSON.stringify(mapsMouseEvent.latLng.toJSON(), null, 2);
                     var coordinates = JSON.parse(coordinates);
@@ -786,7 +1045,9 @@
 
                     document.getElementById('latitude').value = coordinates['lat'];
                     document.getElementById('longitude').value = coordinates['lng'];
-
+                    
+                    // Auto-detect and select zone
+                    detectAndSelectZone(coordinates['lat'], coordinates['lng']);
 
                     geocoder.geocode({
                         'latLng': latlng
@@ -833,6 +1094,9 @@
                         google.maps.event.addListener(mrkr, "click", function (event) {
                             document.getElementById('latitude').value = this.position.lat();
                             document.getElementById('longitude').value = this.position.lng();
+                            
+                            // Auto-detect and select zone
+                            detectAndSelectZone(this.position.lat(), this.position.lng());
                         });
 
                         markers.push(mrkr);
@@ -846,7 +1110,6 @@
                     map.fitBounds(bounds);
                 });
             };
-            initAutocomplete("location_map_canvas");
         });
 
 

@@ -220,6 +220,10 @@ class LoginController extends Controller
         }
 
         if (auth()->attempt(['email' => $request->email_or_phone, 'password' => $request->password])) {
+            // Check if service availability is disabled
+            if (!auth()->user()->provider->service_availability) {
+                Toastr::warning(translate('Your_services_have_been_suspended_contact_support'));
+            }
             return redirect()->route('provider.dashboard');
         } else {
             Toastr::error(translate(ACCESS_DENIED['message']));

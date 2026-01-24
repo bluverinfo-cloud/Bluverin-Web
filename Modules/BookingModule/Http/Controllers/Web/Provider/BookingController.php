@@ -27,6 +27,7 @@ use Modules\BookingModule\Entities\BookingIgnore;
 use Modules\BookingModule\Entities\BookingRepeat;
 use Modules\BookingModule\Entities\BookingRepeatDetails;
 use Modules\BookingModule\Entities\BookingRepeatHistory;
+use Modules\BookingModule\Events\BookingAccepted;
 use Modules\BookingModule\Entities\BookingScheduleHistory;
 use Illuminate\Http\RedirectResponse;
 use Modules\BookingModule\Entities\BookingStatusHistory;
@@ -492,6 +493,13 @@ class BookingController extends Controller
                 }
             });
 
+            // notify other providers in the zone that this booking has been accepted
+            try {
+                event(new BookingAccepted($booking->id, $request->user()->provider->id));
+            } catch (\Exception $e) {
+                // ignore broadcasting errors
+            }
+
             Toastr::success(translate(BOOKING_STATUS_UPDATE_SUCCESS_200['message']));
             return back();
         }
@@ -661,6 +669,15 @@ class BookingController extends Controller
 
                 self::checkBooking($booking->id);
 
+                // broadcast acceptance so other web clients stop their popup/audio
+                if ($request['booking_status'] == 'accepted') {
+                    try {
+                        event(new BookingAccepted($booking->id, $request->user()->provider->id));
+                    } catch (\Exception $e) {
+                        // ignore broadcasting errors
+                    }
+                }
+
                 return response()->json(response_formatter(DEFAULT_STATUS_UPDATE_200), 200);
             }
             return response()->json(response_formatter(NO_CHANGES_FOUND), 200);
@@ -739,6 +756,15 @@ class BookingController extends Controller
                         }
                     }
                 });
+
+                // if repeat booking was accepted, broadcast to stop other providers
+                if ($request['booking_status'] == 'accepted') {
+                    try {
+                        event(new BookingAccepted($repeatBooking->booking_id, $request->user()->provider->id));
+                    } catch (\Exception $e) {
+                        // ignore broadcasting errors
+                    }
+                }
 
                 return response()->json(response_formatter(DEFAULT_STATUS_UPDATE_200), 200);
             }
